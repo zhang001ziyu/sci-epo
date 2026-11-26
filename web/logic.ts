@@ -6,16 +6,18 @@ import { scriptLines } from '../src/core/scriptLines';
 import { describeEvent } from '../src/core/blocking';
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]!));
-const KIND: Record<LogicFinding['kind'], string> = {offscreen_knowledge: '场外人物知道了不该知道的事', ending_unstated: '结尾靠的东西没在正文里交代', ending_late: '结尾靠的东西最后才出现', dead_setup: '埋下的东西没用上', unexplained_instruction: '要求没有理由', unseen: '位置上看不到', no_choice: '主角没有做选择', out_of_reach: '够不着，也没走过去', not_holding: '手里没有这样东西', no_move: '位置或姿势变了，没有动作', implausible: '不合常理的放法或设定', unmotivated: '人物做法没有理由'};
+const KIND: Record<LogicFinding['kind'], string> = {offscreen_knowledge: '场外人物知道了不该知道的事', ending_unstated: '结尾靠的东西没在正文里交代', ending_late: '结尾靠的东西最后才出现', dead_setup: '埋下的东西没用上', unexplained_instruction: '要求没有理由', unseen: '位置上看不到', no_choice: '主角没有做选择', out_of_reach: '够不着，也没走过去', not_holding: '手里没有这样东西', no_move: '位置或姿势变了，没有动作', implausible: '不合常理的放法或设定', unmotivated: '人物做法没有理由', contradiction: '前后事实对不上', unsupported_claim: '人物说了他不知道的事', unrealistic_text: '文字或说法不像现实'};
 const VERDICT: Record<string, string> = {yes: '合理', no: '不合理', unclear: '说不清'};
 
 /** The common-sense answers the check gave: why each thing is where it is, why each key action happens. */
 function premisesView(check: LogicCheck): string {
-  const p = check.ledger.premises ?? [], c = check.ledger.conduct ?? [];
-  if (!p.length && !c.length) return '';
+  const p = check.ledger.premises ?? [], c = check.ledger.conduct ?? [], st = check.ledger.statements ?? [];
+  if (!p.length && !c.length && !st.length) return '';
+  const BASIS: Record<string, string> = {own: '本来就知道', seen: '看到过', told: '听说过', inference: '推出来的', none: '没有依据'};
+  const facts = st.length ? `<details class="logic-blocking"><summary>台词和文字里的事实（${st.length} 条）</summary><table class="logic-blocking-table"><thead><tr><th>行</th><th>谁说的</th><th>事实</th><th>依据</th><th>像不像真的</th></tr></thead><tbody>${st.map(s => `<tr><td>${esc(s.ref)}</td><td>${esc(s.who === 'text' ? '画面文字' : s.who)}</td><td>${esc(s.claim)}${s.conflictRef ? `<br><span class="small">和 ${esc(s.conflictRef)} 对不上</span>` : ''}</td><td>${esc(BASIS[s.basis])}${s.sourceRef ? `（${esc(s.sourceRef)}）` : ''}</td><td>${esc(VERDICT[s.realistic])}：${esc(s.why)}</td></tr>`).join('')}</tbody></table></details>` : '';
   const rows = [...p.map(x => `<tr><td>${esc(x.ref)}</td><td>${esc(x.name)}：${esc(x.placement)}${x.placedBy ? `（${esc(x.placedBy)} 放的）` : ''}</td><td>${esc(VERDICT[x.plausible])}${!x.common && !x.reasonRef ? '，没交代理由' : ''}</td><td>${esc(x.why)}</td></tr>`),
     ...c.map(x => `<tr><td>${esc(x.ref)}</td><td>${esc(x.who)}：${esc(x.action)}</td><td>${esc(VERDICT[x.plausible])}${!x.common && !x.reasonRef ? '，没交代理由' : ''}</td><td>${esc(x.why)}</td></tr>`)].join('');
-  return `<details class="logic-blocking"><summary>常识和动机（${p.length} 样东西，${c.length} 个做法）</summary><p class="small muted">每样东西为什么在那里、为什么这样放，每个关键做法为什么这么做。判“不合理”或没交代理由的，会列成上面的问题。</p><table class="logic-blocking-table"><thead><tr><th>行</th><th>内容</th><th>判断</th><th>理由</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+  return `<details class="logic-blocking"><summary>常识和动机（${p.length} 样东西，${c.length} 个做法）</summary><p class="small muted">每样东西为什么在那里、为什么这样放，每个关键做法为什么这么做。判“不合理”或没交代理由的，会列成上面的问题。</p><table class="logic-blocking-table"><thead><tr><th>行</th><th>内容</th><th>判断</th><th>理由</th></tr></thead><tbody>${rows}</tbody></table></details>${facts}`;
 }
 
 /** The blocking the check read from the script, action by action, so the author can see where each person is. */
@@ -41,7 +43,7 @@ export function logicView(o: {bundle: ProjectBundle; revision: Revision; episode
   const gate = logicGate(episode, bundle.logicChecks);
   const disabled = (c = false) => o.busy || c ? 'disabled' : '';
   const run = `<button class="button ${check ? 'subtle' : 'primary'}" data-action="logic-run" ${disabled(!o.live || o.dirty)}>${check ? '重新检查这一版' : '检查这一版的剧本逻辑'}</button>`;
-  const intro = '<p class="small muted">拍视频之前，先把剧本的逻辑捋顺。每次检查让模型独立核对两遍，任何一遍查出的问题都会列出来。这一步逐条核对：场外人物知道的事有没有来源；结尾靠的道具和人物关系有没有提前交代；埋下的东西有没有用上；不合常理的要求有没有理由；人物在那个位置看不看得到；对东西动手时够不够得着、有没有走过去、手里有没有那样东西；每样东西放在那里、这样放着合不合常理，人物的关键做法有没有理由；主角有没有做过要付代价的选择。每一条要么改稿解决，要么写明为什么保留。全部处理完，分镜和视频才能开始。</p>';
+  const intro = '<p class="small muted">拍视频之前，先把剧本的逻辑捋顺。每次检查让模型独立核对两遍，任何一遍查出的问题都会列出来。这一步逐条核对：场外人物知道的事有没有来源；结尾靠的道具和人物关系有没有提前交代；埋下的东西有没有用上；不合常理的要求有没有理由；人物在那个位置看不看得到；对东西动手时够不够得着、有没有走过去、手里有没有那样东西；每样东西放在那里、这样放着合不合常理，人物的关键做法有没有理由；楼层、时间、数字前后对不对得上，人物说的事他知不知道，屏幕和标签上的字像不像真的；主角有没有做过要付代价的选择。每一条要么改稿解决，要么写明为什么保留。全部处理完，分镜和视频才能开始。</p>';
   const state = !accepted ? '<p class="small">这一版还不是本集的定稿。可以先检查，改好后在剧本页采用；分镜和视频只认已采用的定稿。</p>'
     : gate.passed ? `<div class="inline-success" role="status">剧本逻辑已经捋顺${gate.check.findings.length ? `：${gate.check.findings.length} 个问题都写明了保留的理由` : '，没有发现断开的地方'}。可以去做分镜了。</div>`
     : `<div class="inline-warning" role="status">${esc(gate.message)}</div>`;

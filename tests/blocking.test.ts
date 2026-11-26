@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { snapshotContext } from '../src/core';
-import { actionRefs, describeState, foldBlocking, openingState } from '../src/core/blocking';
+import { actionRefs, describeState, foldBlocking, openingState, statementRefs } from '../src/core/blocking';
 import { buildLogicMessages } from '../src/core/logicPrompt';
 import { buildStoryboardMessages } from '../src/core/storyboardPrompt';
 import { createModelCaller } from '../src/server/modelAttempts';
@@ -103,7 +103,7 @@ describe('line-by-line answers and conditions', () => {
   // The model's format: one entry per action line of the script.
   const byLine = (blocking: LogicBlocking, drop: string[] = []) => {
     const {events, ...rest} = blocking;
-    return {...rest, lines: actionRefs(revision).filter(r => !drop.includes(r)).map(ref => ({ref, events: events.filter(e => e.ref === ref).map(({ref: _, ...e}) => e)}))};
+    return {...rest, lines: actionRefs(revision).filter(r => !drop.includes(r)).map(ref => ({ref, events: events.filter(e => e.ref === ref).map(({ref: _, ...e}) => e), mentions: []}))};
   };
   const sets = [{id: 'set1', name: '老林家', en: 'A small living room with the armchair facing the door; the kitchen alcove with the refrigerator is on the right.', scenes: ['s1'], zones: ['z1', 'z2']}, {id: 'set2', name: '走廊', en: 'A narrow hallway.', scenes: ['s2'], zones: ['z3']}];
   const premise = {thingId: 't1', name: '蓝信封', ref: 's1:2', placement: '贴在冰箱侧面', placedBy: 'LEO', common: true, reasonRef: null, plausible: 'yes', why: '他今晚要烧它，放在手边'};
@@ -125,6 +125,36 @@ describe('line-by-line answers and conditions', () => {
     // Dialogue lines are not asked for.
     const talk: Revision = {...revision, scenes: [{...revision.scenes[0]!, content: 'Leo sits.\nLEO: Go.\nMAYA\nNo.'}, revision.scenes[1]!]};
     expect(actionRefs(talk)).toEqual(['s1:1', 's2:1', 's2:2']);
+  });
+
+  test('every object a line shows must be in the thing list, so it is asked why it is there', () => {
+    const lines = byLine(fixed);
+    expect(() => live({...lines, lines: lines.lines.map(({mentions: _, ...l}) => l)})).toThrow('要写 mentions');
+    expect(() => live({...lines, lines: lines.lines.map(l => l.ref === 's1:2' ? {...l, mentions: ['t9']} : l)})).toThrow('出现的东西 t9 不在东西表里');
+    expect(live({...lines, lines: lines.lines.map(l => l.ref === 's1:2' ? {...l, mentions: ['t1']} : l)}).blocking!.things.length).toBe(3);
+  });
+
+  test('facts: a contradiction, a claim the speaker cannot know and unrealistic text are findings', () => {
+    // The fourth floor in the heading, "five flights" in a line; a label that says "tonight", a line that says
+    // "two hours ago"; an app that shows the customer's ambulance.
+    const talk: Revision = {...revision, scenes: [
+      {id: 's1', heading: 'INT. FOURTH FLOOR HALLWAY - NIGHT', locked: false, content: 'Maya reads her phone: "Order 418. Sender GPS: Ambulance 14."\nMAYA: Five flights for nothing.'},
+      {id: 's2', heading: 'INT. APARTMENT', locked: false, content: 'The label reads: "Issued: Tonight, Saint Jude ER."\nMAYA: It was issued two hours ago.\nLEO: She lives in Singapore.'},
+    ]};
+    expect(statementRefs(talk)).toEqual(['s1:1', 's1:2', 's2:1', 's2:2', 's2:3']);
+    const fact = (ref: string, claims: Record<string, unknown>[]) => ({ref, claims: claims.map(c => ({who: 'MAYA', basis: 'seen', sourceRef: null, conflictRef: null, realistic: 'yes', why: '说明', ...c}))});
+    const statements = [
+      fact('s1:1', [{who: 'text', claim: '下单人定位在 14 号救护车', basis: 'own', realistic: 'no', why: '外卖 App 不会显示下单人在哪辆救护车里'}]),
+      fact('s1:2', [{claim: '爬了五层楼', basis: 'own', conflictRef: 's1:1', why: '场景标题是四楼'}]),
+      fact('s2:1', []),
+      fact('s2:2', [{claim: '药是两小时前开的', basis: 'none', why: '标签只写了今晚'}]),
+      fact('s2:3', [{who: 'LEO', claim: '女儿住在新加坡', basis: 'own', why: '父亲知道女儿住哪'}]),
+    ];
+    const parsed = parseLedgerOutput(JSON.stringify({protagonist: 'MAYA', offscreen: [], ending: {ref: 's2:3', question: '?', dependsOn: []}, setups: [], instructions: [], sightings: [], choices: [{ref: 's1:2', choice: 'x', cost: 'y'}], statements}), talk, {});
+    expect(logicFindings(parsed, talk).map(f => [f.kind, f.ref])).toEqual([['unrealistic_text', 's1:1'], ['contradiction', 's1:2'], ['unsupported_claim', 's2:2']]);
+    // A live answer must cover every spoken line and every line with written text.
+    expect(() => parseLedger({...parsed, statements: statements.slice(0, 4), blocking: undefined}, talk, {coverage: true})).toThrow('缺少走位');
+    expect(() => parseLedger({...parsed, statements: statements.slice(0, 4), blocking: {zones: [], things: [], sets: [{id: 'set1', name: 'x', en: 'A hallway.', scenes: ['s1', 's2'], zones: []}], lines: actionRefs(talk).map(ref => ({ref, events: [], mentions: []}))}}, talk, {coverage: true})).toThrow('台词和文字里的事实漏了 1 行：s2:3');
   });
 
   test('common sense: an implausible or unexplained placement or action is a finding', () => {
@@ -256,7 +286,8 @@ describe('two independent passes', () => {
       let calls = 0, mode: 'two' | 'one' = 'two';
       const answer = (r: Revision, extra: Partial<LogicLedger>) => {
         const base = shortDramaDemoLedger('en'), {events, ...rest} = base.blocking!;
-        return JSON.stringify({...base, ...extra, blocking: {...rest, lines: actionRefs(r).map(ref => ({ref, events: events.filter(e => e.ref === ref).map(({ref: _, ...e}) => e)}))}});
+        return JSON.stringify({...base, ...extra, statements: statementRefs(r).map(ref => ({ref, claims: []})),
+          blocking: {...rest, lines: actionRefs(r).map(ref => ({ref, events: events.filter(e => e.ref === ref).map(({ref: _, ...e}) => e), mentions: []}))}});
       };
       let rev: Revision | undefined;
       const live = {mode: 'live' as const, async complete() { calls++; if (mode === 'one' && calls > 1) return 'not json'; return answer(rev!, calls % 2 ? {} : {choices: []}); }};

@@ -69,6 +69,9 @@ export function parseBlocking(value: unknown, ref: (v: unknown, label: string) =
     events = list(row.lines, '逐行走位', 600).flatMap((item, i) => {
       const l = record(item, `逐行走位第 ${i + 1} 项`), at = ref(l.ref, `逐行走位第 ${i + 1} 项`);
       seen.add(at);
+      // Every object a line shows is in the thing list, so each one is asked why it is where it is.
+      if (coverage && !Array.isArray(l.mentions)) reject(`${at} 要写 mentions：这一行画面里出现的每一样东西的编号，没有就写 []。`);
+      for (const m of list(l.mentions, `${at} 出现的东西`, 20)) if (typeof m !== 'string' || !thingIds.has(m)) reject(`${at} 出现的东西 ${String(m)} 不在东西表里；这一行写到的每样东西都要先列进 things。`);
       return list(l.events, `${at} 的动作`, 12).map((e, j) => event(e, `${at} 的第 ${j + 1} 个动作`, at));
     });
     const missing = (coverage ?? []).filter(r => !seen.has(r));
@@ -97,6 +100,16 @@ export function parseBlocking(value: unknown, ref: (v: unknown, label: string) =
 
 /** The fixed layout of a scene's place, if the blocking has one. */
 export const sceneSet = (blocking: LogicBlocking, sceneId: string) => blocking.sets?.find(s => s.scenes.includes(sceneId));
+
+/** Written text shown in an action line: a quoted span after a colon or a space, as on a screen, label, note or sign. */
+const WRITTEN = /["“「『][^"”」』]{6,}["”」』]|(?:^|[\s:：(（])['‘][^'’]{10,}['’]/u;
+/** The lines whose facts the model must answer for: every spoken line, and every action line that shows written text. */
+export function statementRefs(revision: Pick<Revision, 'scenes'>): string[] {
+  return revision.scenes.flatMap(scene => {
+    const lines = scriptLines(scene.content), dialogue = dialoguePositions(scene.content);
+    return lines.flatMap((line, i) => dialogue.has(i + 1) || (!(labelOnly(line) && dialogue.has(i + 2)) && WRITTEN.test(line)) ? [`${scene.id}:${i + 1}`] : []);
+  });
+}
 
 /** The lines the model must answer for: every non-blank line that is not dialogue or a speaker label. */
 export function actionRefs(revision: Pick<Revision, 'scenes'>): string[] {

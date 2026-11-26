@@ -2,8 +2,8 @@
  * setups pay off, which instructions lack a reason, what a character could not see, which choices cost the
  * protagonist something), and the program decides the findings from it. Shot lists and video need every finding of
  * the accepted revision to be fixed in a new revision or kept by the author with a reason. Browser-safe. */
-import type { Episode, LogicCheck, LogicConduct, LogicFinding, LogicLedger, LogicPremise, Revision, Verdict } from '../types';
-import { actionRefs, foldBlocking, parseBlocking } from './blocking';
+import type { Episode, LogicCheck, LogicConduct, LogicFinding, LogicLedger, LogicPremise, LogicStatement, Revision, StatementBasis, Verdict } from '../types';
+import { actionRefs, foldBlocking, parseBlocking, statementRefs } from './blocking';
 import { scriptLines } from './scriptLines';
 
 export class LogicError extends Error {}
@@ -100,7 +100,23 @@ export function parseLedger(value: unknown, revision: Pick<Revision, 'scenes'>, 
     const missing = [...new Set(blocking.events.filter(e => ['take', 'put', 'give', 'use'].includes(e.kind)).map(e => e.ref))].filter(r => !judged.has(r));
     if (missing.length) reject(`人物的做法漏了 ${missing.length} 个动手的行：${missing.slice(0, 12).join('、')}。blocking 里每个 take、put、give、use 所在的行，都要在 conduct 里判断它合不合理、做不做得到。`);
   }
-  return {protagonist, offscreen, ending, setups, instructions, sightings, choices, ...(blocking ? {blocking} : {}), ...(premises.length ? {premises} : {}), ...(conduct.length ? {conduct} : {})};
+  // Facts: what each spoken line and each piece of written text states, where the speaker could know it from, which
+  // line contradicts it, and whether that kind of text would really say it.
+  const BASES: StatementBasis[] = ['own', 'seen', 'told', 'inference', 'none'];
+  const statementLines = list(row.statements, '台词和文字里的事实', 300).map((item, i) => {
+    const l = record(item, `第 ${i + 1} 行的事实`), at = ref(l.ref, `第 ${i + 1} 行的事实`);
+    return {at, claims: list(l.claims, `${at} 的事实`, 12).map((c, j): LogicStatement => {
+      const x = record(c, `${at} 的第 ${j + 1} 个事实`), basis = x.basis as StatementBasis;
+      if (!BASES.includes(basis)) reject(`basis 只能是 ${BASES.join('、')}。`);
+      return {ref: at, who: text(x.who, '说的人', 60), claim: text(x.claim, '事实', 200), basis, sourceRef: optRef(x.sourceRef, '依据'), conflictRef: optRef(x.conflictRef, '矛盾的那一行'), realistic: verdict(x.realistic), why: text(x.why, '说明', 300)};
+    })};
+  });
+  if (options.coverage) {
+    const answered = new Set(statementLines.map(l => l.at)), missing = statementRefs(revision).filter(r => !answered.has(r));
+    if (missing.length) reject(`台词和文字里的事实漏了 ${missing.length} 行：${missing.slice(0, 12).join('、')}。user.statementLines 里的每一行都要有一项，没有具体事实就写 "claims": []。`);
+  }
+  const statements = statementLines.flatMap(l => l.claims);
+  return {protagonist, offscreen, ending, setups, instructions, sightings, choices, ...(blocking ? {blocking} : {}), ...(premises.length ? {premises} : {}), ...(conduct.length ? {conduct} : {}), ...(statements.length ? {statements} : {})};
 }
 
 export function parseLedgerOutput(raw: string, revision: Pick<Revision, 'scenes'>, options: LedgerOptions = {}): LogicLedger {
@@ -171,6 +187,25 @@ export function logicFindings(ledger: LogicLedger, revision: Pick<Revision, 'sce
       title: c.plausible === 'no' ? `${c.who} “${quote(c.action, 40)}”，不合常理或做不到` : `${c.who} 为什么“${quote(c.action, 40)}”，正文没交代`,
       detail: `${line(c.ref)}：${c.why}`,
       fix: '让这个做法有看得见的理由（他想要什么、怕什么），或者改成这个人在这种处境下会做的事。'});
+  }
+  // Facts: no two lines may disagree, a speaker states only what they could know, and written text reads like the
+  // real thing it is (an app screen, a pharmacy label, a note).
+  for (const s of ledger.statements ?? []) {
+    const speaker = s.who === 'text' ? '画面上的文字' : s.who, conflict = s.conflictRef ? at(s.conflictRef) : undefined;
+    if (conflict && s.conflictRef !== s.ref) out.push({id: `contradiction:${s.ref}:${quote(s.claim, 40)}`, kind: 'contradiction', ref: s.ref,
+      title: `“${quote(s.claim, 50)}”和${s.conflictRef}对不上`,
+      detail: `${line(s.ref)} 说${quote(s.claim, 80)}，可是 ${line(s.conflictRef!)} 写的不一样。${s.why}`,
+      fix: '两处统一成一个说法（楼层、时间、人数、名字、谁做了什么），以先交代的为准。'});
+    const source = s.sourceRef ? at(s.sourceRef) : undefined, here = at(s.ref);
+    const unsupported = s.who !== 'text' && (s.basis === 'none' || ((s.basis === 'seen' || s.basis === 'told') && (!source || index.before(here, source))));
+    if (unsupported) out.push({id: `unsupported:${s.ref}:${quote(s.claim, 40)}`, kind: 'unsupported_claim', ref: s.ref,
+      title: `${speaker} 说“${quote(s.claim, 50)}”，可这时他没法知道`,
+      detail: `${line(s.ref)}：${s.why} 观众看到的东西里没有这个依据，人物等于替编剧说出了一个事实。`,
+      fix: '让人物只说他看到、听到或本来就知道的事；需要这个事实，就在前面让他看到或听到它。'});
+    if (s.realistic !== 'yes') out.push({id: `unrealistic:${s.ref}:${quote(s.claim, 40)}`, kind: 'unrealistic_text', ref: s.ref,
+      title: s.realistic === 'no' ? `${speaker}里“${quote(s.claim, 40)}”，现实里不会这样` : `${speaker}里“${quote(s.claim, 40)}”，不像真的`,
+      detail: `${line(s.ref)}：${s.why}`,
+      fix: '照现实中这种东西的样子写（外卖 App、药瓶标签、医院单据、短信各自会显示什么、不会显示什么），或者换一个能合理带出这个信息的方式。'});
   }
   const order = (f: LogicFinding) => { const r = index.at(f.ref); return r ? r.scene * 10_000 + r.line : 1e9; };
   return out.sort((a, b) => order(a) - order(b));

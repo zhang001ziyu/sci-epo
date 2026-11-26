@@ -39,7 +39,13 @@ export interface LogicLedger {
   premises?: LogicPremise[];
   /** Why each character does the actions the story turns on. */
   conduct?: LogicConduct[];
+  /** The facts stated in every spoken line and every piece of written text (screens, labels, notes), with their basis. */
+  statements?: LogicStatement[];
 }
+/** `own`: the speaker's own life or common knowledge in their position; `seen`/`told`/`inference`: from `sourceRef`. */
+export type StatementBasis = 'own' | 'seen' | 'told' | 'inference' | 'none';
+/** `who` is the speaker, or `text` for writing shown on a screen, label, note or sign. */
+export interface LogicStatement { ref: string; who: string; claim: string; basis: StatementBasis; sourceRef: string | null; conflictRef: string | null; realistic: Verdict; why: string }
 export type Verdict = 'yes' | 'no' | 'unclear';
 /** What a whole-script revision must keep true: the fixed layouts, where each thing is, and problems already fixed. */
 export interface ReviseContext { layout: string[]; things: string[]; resolved: string[] }
@@ -61,7 +67,7 @@ export interface LogicBlocking {
    * `placement` is how the thing rests after a put or use. */
   events: {ref: string; who: string; kind: BlockingKind; zone: string | null; posture: Posture | null; thing: string | null; with: string | null; to: string | null; state: string | null; placement?: string | null}[];
 }
-export type LogicKind = 'offscreen_knowledge' | 'ending_unstated' | 'ending_late' | 'dead_setup' | 'unexplained_instruction' | 'unseen' | 'no_choice' | 'out_of_reach' | 'not_holding' | 'no_move' | 'implausible' | 'unmotivated';
+export type LogicKind = 'offscreen_knowledge' | 'ending_unstated' | 'ending_late' | 'dead_setup' | 'unexplained_instruction' | 'unseen' | 'no_choice' | 'out_of_reach' | 'not_holding' | 'no_move' | 'implausible' | 'unmotivated' | 'contradiction' | 'unsupported_claim' | 'unrealistic_text';
 /** A finding the program draws from the ledger, in plain words, with where it is and a way to fix it. */
 export interface LogicFinding { id: string; kind: LogicKind; ref: string; title: string; detail: string; fix: string;
   /** How many of the check's independent passes found this break; absent for a single-pass check. */
