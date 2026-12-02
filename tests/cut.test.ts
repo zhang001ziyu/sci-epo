@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_CUT_SETTINGS, captionFiles, cutArguments, cutCurrent, cutGain, cutPlan, fontFilterValue, parseEbur128, parseLoudnorm, pictureLanguage, wrapCaption, type CutArgumentsInput } from '../src/core/cut';
-import { quotedParts, readingSeconds, screenTextOf } from '../src/core/scriptLines';
+import { isOverlayText, quotedParts, readingSeconds, screenTextOf } from '../src/core/scriptLines';
 import { parseShotList, screenTextLines, shotListWarnings } from '../src/core/shotList';
 import type { Localization, RenderBatch, RenderClip, RenderJobV2, Revision, ShotList, Take } from '../src/types';
 
@@ -41,6 +41,19 @@ describe('on-screen text', () => {
     expect(quotedParts('The screen flashes green: \'Tip added: $500.00.\' A follow-up text appears: "Don\'t let him light the match."')).toEqual(['Tip added: $500.00.', "Don't let him light the match."]);
     expect(screenTextOf("MAYA: Don't go.")).toBe("Don't go.");
     expect(screenTextOf('A sign: "50% off; C:\\temp [x] \'y\' %{n}"')).toBe("50% off; C:\\temp [x] 'y' %{n}");
+  });
+
+  test('a superimposed title is captioned in the picture language too; text in the scene is not', () => {
+    const titled = {...revision, scenes: [{...revision.scenes[0]!, content: revision.scenes[0]!.content.replace(NOTE_EN, 'SUPER: "Do not go gentle into that good night."')}]} as Revision;
+    const zhTitled = {...zh, scenes: [{...zh.scenes[0]!, content: zh.scenes[0]!.content.replace(NOTE_ZH, '字幕：“不要温和地走进那个良夜。”')}]} as Localization;
+    expect(isOverlayText('SUPER: "Do not go gentle."')).toBe(true);
+    expect(isOverlayText('字幕：“不要温和地走进那个良夜。”')).toBe(true);
+    expect(isOverlayText(NOTE_EN)).toBe(false);
+    expect(isOverlayText('MAYA: Super.')).toBe(false);
+    const en = cutPlan({batch, jobs: jobs(), list, revision: titled, localizations: [zhTitled], language: 'en', kind: 'draft'});
+    expect(en.captions).toEqual([{shotId: 'sh2', start: 3.5, end: 8, text: 'Do not go gentle into that good night.', enabled: true}]);
+    const zhCut = cutPlan({batch, jobs: jobs(), list, revision: titled, localizations: [zhTitled], language: 'zh-CN', kind: 'draft'});
+    expect(zhCut.captions[0]).toMatchObject({text: '不要温和地走进那个良夜。', enabled: true});
   });
 
   test('marks are parsed, and a shot without marks falls back to its quoted non-dialogue lines', () => {

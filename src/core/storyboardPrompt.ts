@@ -20,7 +20,7 @@ composition 用一句话写构图和人物位置，sound 写本镜需要的环�
 `.trim();
 
 /** Vertical short drama only: the lines that show readable text, so the cut can caption them in every language. */
-export const SCREEN_TEXT_GUIDANCE = 'screenText 列出本镜中可读文字出现在手机、便条、招牌或文件上的行号（例如手机消息、订单备注、门牌、信件），只写行号，不复制文字；本镜没有这样的行就写 []。';
+export const SCREEN_TEXT_GUIDANCE = 'screenText 列出本镜中可读文字出现在手机、便条、招牌或文件上的行号（例如手机消息、订单备注、门牌、信件），只写行号，不复制文字；本镜没有这样的行就写 []。以 SUPER: 或 字幕： 开头的行是剪辑时叠在画面上的字幕，也要列进 screenText，并和它旁边的画面行放进同一个镜头；composition 只写画面，不要写字幕或画面里出现文字。';
 
 /** Only with a confirmed episode bible: shots keep the author's places and props. */
 export const SETTING_GUIDANCE = 'user.setting 是作者确认过的本集设定：每一场在哪个地点、画面里有哪些道具。composition 里写到的地点和道具必须和它一致，不要把人物挪到别的地方，不要换掉或新增设定里没有的固定物件。';

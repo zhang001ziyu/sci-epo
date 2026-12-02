@@ -256,6 +256,16 @@ describe('clips and shots', () => {
     expect(logicFindings(parseLedger(shortDramaDemoLedger('en'), r), r)).toEqual([]);
   });
 
+  test('a superimposed title is left out of the clip prompt', () => {
+    const r = demo(); r.scenes[0]!.content = r.scenes[0]!.content.replace('Her phone shows the order note: "Please sing happy birthday. He thinks everyone forgot."', 'SUPER: "不要温和地走进那个良夜"');
+    const plan = planRenderBatch(input({revision: r}));
+    const c01 = plan.batch.clips[0]!.prompts.en!.text;
+    expect(c01).not.toContain('SUPER');
+    expect(c01).not.toContain('良夜');
+    expect(c01).toContain('Rain drips from Maya');
+    expect(plan.batch.clips[0]!.prompts.en!.mode).toBe('t2va');
+  });
+
   test('a hand on a flame is flagged as a hard action to split into action and result', () => {
     const r = demo(); r.scenes[2]!.content = r.scenes[2]!.content.replace('Maya reads it. Her smile fades.', 'Leo smothers the match flame with his palm.');
     const warnings = shotListWarnings(list(), {revision: r, adaptations: {}}).filter(w => w.kind === 'hard_action');

@@ -106,6 +106,11 @@ export function quotedParts(line: string): string[] {
   return parts;
 }
 
+// SUPER: "…" (the screenplay mark for a superimposed title), TITLE: "…", CAPTION: "…", or 字幕：“…” / 字卡：“…”.
+const OVERLAY = /^\s*(?:SUPER(?:IMPOSE)?|TITLE(?: CARD)?|CAPTION|ON-SCREEN TITLE|字幕|字卡|叠字|片尾字幕)\s*[:：]\s*["“「『'‘]/u;
+/** A superimposed title: text laid over the picture in the cut, never part of the scene and never drawn by the video model. */
+export const isOverlayText = (line: string): boolean => OVERLAY.test(line);
+
 /** The on-screen text of a line: its quoted parts, one per line, or the line without a speaker label when it has no quote. */
 export function screenTextOf(line: string): string {
   const parts = quotedParts(line);

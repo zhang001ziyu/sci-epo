@@ -5,7 +5,7 @@
 import type { Caption, Cut, CutClip, CutSettings, CutSize, Localization, RenderBatch, RenderJobV2, Revision, ShotList, Take } from '../types';
 import { framesToSeconds, shotTimes } from './h3';
 import { scriptLanguage } from './languages';
-import { isCharacterLanguage, screenTextOf, scriptLines } from './scriptLines';
+import { isCharacterLanguage, isOverlayText, screenTextOf, scriptLines } from './scriptLines';
 import { screenTextLines } from './shotList';
 
 /** Levels from the first H3 run: dialogue clips to −16 LUFS, clips without dialogue to −22, the cut to −14 at −1 dBTP. */
@@ -172,7 +172,10 @@ export function cutPlan(input: CutPlanInput): CutPlan {
       const positions = screenTextLines(shot, sourceLines.get(shot.sceneId) ?? []);
       const text = [...positions.map(p => screenTextOf(lines.get(shot.sceneId)?.[p - 1] ?? '')).filter(Boolean).join('\n')].slice(0, CAPTION_MAX_TEXT).join('').trim();
       const start = round3(place.offset + time.start), end = round3(Math.min(place.offset + place.seconds, place.offset + time.end));
-      if (text && end > start) captions.push({shotId: shot.id, start, end, text, enabled: language !== picture});
+      // Text in the scene is drawn by the video in the picture language, so only other languages need a caption;
+      // a superimposed title is never drawn, so every language gets it.
+      const overlay = positions.length > 0 && positions.every(p => isOverlayText(sourceLines.get(shot.sceneId)?.[p - 1] ?? ''));
+      if (text && end > start) captions.push({shotId: shot.id, start, end, text, enabled: overlay || language !== picture});
     }
   }
   return {language, kind, clips, missing, captions, seconds: round3(offset), pictureLanguage: picture, rehearsal: chosen.some(c => c.take.rehearsal)};

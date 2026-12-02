@@ -18,9 +18,10 @@
       {"repo": "lightx2v/Minimax-h3-Turbo", "path": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "target": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"}
     ]
   },
-  "workflows": {"r2v": "h3-lite-r2v.workflow.json"},
+  "workflows": {"r2v": "h3-lite-r2v.workflow.json", "t2va": "h3-lite-t2va.workflow.json"},
   "requiredNodes": {
-    "r2v": ["UNETLoader", "LoraLoaderModelOnly", "CLIPLoader", "VAELoader", "MiniMaxH3ReferenceToVideo", "LoadImage", "LoadAudio", "RandomNoise", "KSamplerSelect", "BasicScheduler", "BasicGuider", "SamplerCustomAdvanced", "VAEDecode", "VAEDecodeAudio", "CreateVideo", "SaveVideo"]
+    "r2v": ["UNETLoader", "LoraLoaderModelOnly", "CLIPLoader", "VAELoader", "MiniMaxH3ReferenceToVideo", "LoadImage", "LoadAudio", "RandomNoise", "KSamplerSelect", "BasicScheduler", "BasicGuider", "SamplerCustomAdvanced", "VAEDecode", "VAEDecodeAudio", "CreateVideo", "SaveVideo"],
+    "t2va": ["UNETLoader", "LoraLoaderModelOnly", "CLIPLoader", "VAELoader", "MiniMaxH3ImageToVideo", "RandomNoise", "KSamplerSelect", "BasicScheduler", "BasicGuider", "SamplerCustomAdvanced", "VAEDecode", "VAEDecodeAudio", "CreateVideo", "SaveVideo"]
   },
   "turboSteps": {"r2v": 4, "t2va": 8},
   "testedGpus": [{"name": "RTX PRO 6000 Blackwell", "minVramGb": 90, "colabRuntime": "G4", "modes": ["r2v"]}],

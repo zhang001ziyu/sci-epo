@@ -7,7 +7,7 @@ import { settingSentences } from './bible';
 import { foldBlocking, openingState, sceneSet } from './blocking';
 import { scriptLanguage } from './languages';
 import { lineIndex } from './logic';
-import { dialoguePositions, inlineLabel, labelOnly, normalizeSpeakerName, scriptLines } from './scriptLines';
+import { dialoguePositions, inlineLabel, isOverlayText, labelOnly, normalizeSpeakerName, scriptLines } from './scriptLines';
 
 export class RenderPlanError extends Error { override name = 'RenderPlanError'; }
 const reject = (message: string): never => { throw new RenderPlanError(message); };
@@ -284,6 +284,8 @@ export function planRenderBatch(input: RenderPlanInput): {batch: RenderBatch; jo
           }
           const line = picture.lines.get(shot.sceneId)?.[position - 1] ?? '';
           if (labelOnly(line) && englishDialogue.has(position + 1)) continue;
+          // A superimposed title is laid over the picture by the cut; the video model must not draw it.
+          if (isOverlayText(line) || isOverlayText(texts.get(source)!.lines.get(shot.sceneId)?.[position - 1] ?? '')) continue;
           if (line.trim()) parts.push(sentence(line));
         }
         parts.push(cameraPhrase(shot));
