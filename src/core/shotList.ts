@@ -100,7 +100,8 @@ function requireCoverage(shots: Shot[], scenes: Pick<Scene, 'id'>[], counts: Map
 /** One validator for model output and manual edits. Unknown keys are dropped, so shots never carry script text. */
 export function parseShotList(value: unknown, revision: Pick<Revision, 'scenes'>): ShotListContent {
   const row = record(value, '分镜表');
-  if (!Array.isArray(row.cast) || row.cast.length < 1 || row.cast.length > 20) reject('分镜表需要 1–20 个角色。');
+  // An empty cast is valid: a piece of only places and things (a tribute, a title sequence) has nobody in frame.
+  if (!Array.isArray(row.cast) || row.cast.length > 20) reject('分镜表的角色表需为最多 20 个角色的列表。');
   const cast: CastMember[] = (row.cast as unknown[]).map((item, index) => {
     const member = record(item, `第 ${index + 1} 个角色`);
     if (typeof member.id !== 'string' || !CAST_ID.test(member.id)) return reject(`第 ${index + 1} 个角色的编号无效，应为 C1、C2 这样的编号。`);

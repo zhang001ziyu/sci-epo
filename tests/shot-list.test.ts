@@ -61,6 +61,13 @@ describe('shot-list integrity', () => {
   test('rejects output that is not JSON with a shot-list error', () => {
     expect(() => parseShotListOutput('cast: none', revision)).toThrow(ShotListError);
   });
+  test('accepts an empty cast when nobody is in frame, and still rejects a speaker outside it', () => {
+    const places: Revision = {...revision, scenes: [{id: 's1', heading: 'EXT. HORIZON - DUSK', content: 'The sun sets over a flat horizon.\nSUPER: "In memory"', locked: false}]};
+    const shots: ShotListContent['shots'] = [{id: 'sh1', sceneId: 's1', firstLine: 1, lastLine: 2, size: 'wide', camera: 'static', characters: [], spoken: [], screenText: [2], durationSeconds: 5}];
+    expect(parseShotList({cast: [], shots}, places)).toEqual({cast: [], shots});
+    expect(() => parseShotList({cast: [], shots: [{...shots[0], characters: ['C1']}]}, places)).toThrow('入镜人物');
+    expect(() => parseShotList({shots}, places)).toThrow('角色表');
+  });
 });
 
 describe('shot-list reading and warnings', () => {
